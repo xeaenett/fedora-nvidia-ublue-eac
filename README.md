@@ -1,4 +1,4 @@
-# fedora-nvidia-ublue-eac
+# Drivers NVIDIA Firmados en Fedora para Easy Anti-Cheat v2 (Fortnite)
 
 Guía e instalación automatizada para jugadores en **Fedora tradicional** (Workstation, KDE, etc.) que quieren instalar los drivers NVIDIA oficiales pre-firmados por **Universal Blue** (`ublue kernel`) para cumplir con el requisito de firma de módulos de **Easy Anti-Cheat Linux v2 (EAC v2)** (como en *Fortnite*) con **Secure Boot activo**, sin necesidad de cambiar a Bazzite ni a una distribución inmutable.
 
