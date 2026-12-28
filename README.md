@@ -187,7 +187,7 @@ sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der
 ```
 
 - **¿Qué hace esto?**: Descarga el certificado público de Universal Blue si todavía no existe en `/etc/pki/akmods/certs/akmods-ublue.der` y lo inscribe para que el driver firmado pueda cargar con Secure Boot activo.
-- **Vas por buen camino si ves**: Si es la primera vez, `mokutil` te pedirá `input password:` y `input password again:`; escribe y confirma una contraseña temporal y anótala, porque la usarás en la pantalla azul de **MOK Manager** al reiniciar. Si la clave ya estaba registrada, verás un mensaje como `SKIP: /etc/pki/akmods/certs/public_key.der is already enrolled`, lo cual también es correcto y significa que no necesitas hacer nada en MOK Manager durante el reinicio.
+- **Vas por buen camino si ves**: Si es la primera vez, `mokutil` te pedirá `input password:` y `input password again:`; escribe y confirma una contraseña temporal y anótala, porque la usarás en la pantalla azul de **MOK Manager** al reiniciar. Si la clave ya estaba registrada, verás un mensaje como `SKIP: /etc/pki/akmods/certs/akmods-ublue.der is already enrolled`, lo cual también es correcto y significa que no necesitas hacer nada en MOK Manager durante el reinicio.
 
 ### Paso 4: Aplicar los parámetros del kernel y sysctl para EAC v2
 
