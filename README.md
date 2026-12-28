@@ -55,7 +55,7 @@ ls /sys/kernel/iommu_groups | wc -l
 ## Instalación rápida
 
 ```bash
-git clone https://github.com/TU_USUARIO/fedora-nvidia-ublue-eac.git
+git clone https://github.com/xeaenett/fedora-nvidia-ublue-eac.git
 cd fedora-nvidia-ublue-eac
 chmod +x install.sh check-eac.sh
 ./install.sh
@@ -63,8 +63,6 @@ chmod +x install.sh check-eac.sh
 
 - **¿Qué hace cada comando?** `git clone` descarga el proyecto; `cd` entra en la carpeta; `chmod +x` da permiso de ejecución a los scripts; `./install.sh` inicia la instalación y pide `sudo` solo cuando hace falta.
 - **Vas por buen camino si ves:** la descarga termina sin errores, el instalador avanza y, si la clave MOK todavía no está registrada, te pide una contraseña temporal y te indica que reinicies.
-
-Sustituye `TU_USUARIO` por tu usuario de GitHub.
 
 No ejecutes `install.sh` como root ni con `sudo ./install.sh`: el script lo rechaza. Te pedirá `sudo` solo cuando tenga que instalar dependencias, modificar paquetes o repositorios, o importar la clave MOK.
 
