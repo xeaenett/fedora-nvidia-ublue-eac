@@ -124,20 +124,21 @@ Si falta alguno de los parámetros de kernel (`lockdown`, `kexec` o `bpf`), el s
 
 ## Instalación manual (si `install.sh` falla)
 
-Si `./install.sh` falla por algún conflicto de paquetes o si prefieres realizar la instalación paso a paso, puedes seguir estos comandos, equivalentes a lo que hace el instalador automático.
+Si `./install.sh` falla por algún conflicto de paquetes o si prefieres instalar todo manualmente, sigue estos pasos equivalentes a los que realiza el instalador automático.
 
-### 1. Habilitar los repositorios necesarios
+> Si `./install.sh` falló porque ya tenías otros drivers de NVIDIA instalados (como los de RPM Fusion), ejecuta primero la sección de **Desinstalación** para dejar el sistema limpio antes de empezar el Paso 1.
 
-`install.sh` no usa `dnf copr` ni RPM Fusion: descarga el repositorio de `negativo17` y lo instala en `/etc/yum.repos.d/fedora-nvidia.repo`.
+### Paso 1: Activar los repositorios necesarios
 
 ```bash
 curl -fsSL https://negativo17.org/repos/fedora-nvidia.repo -o /tmp/fedora-nvidia.repo
 sudo install -o root -g root -m 0644 /tmp/fedora-nvidia.repo /etc/yum.repos.d/fedora-nvidia.repo
 ```
 
-### 2. Instalar los drivers firmados y herramientas
+- **¿Qué hace esto?**: Descarga la configuración del repositorio de `negativo17` y la instala en el sistema para que `dnf` pueda encontrar los paquetes del driver.
+- **Vas por buen camino si ves**: La terminal termina sin errores y el archivo queda guardado en `/etc/yum.repos.d/fedora-nvidia.repo`.
 
-Primero instala las herramientas necesarias, descarga la imagen de Universal Blue correspondiente a tu versión exacta de Fedora y kernel, y extrae sus RPM:
+### Paso 2: Instalar los drivers firmados y las herramientas
 
 ```bash
 sudo dnf install -y podman curl mokutil
@@ -150,11 +151,7 @@ podman pull "$IMAGE"
 TMP_DIR="$(mktemp -d /tmp/ublue-nvidia.XXXXXX)"
 CONTAINER_ID="$(podman create "$IMAGE")"
 podman cp "${CONTAINER_ID}:/rpms/." "${TMP_DIR}/"
-```
 
-Elimina los paquetes previos de NVIDIA o `akmods` (conservando `nvidia-gpu-firmware`) e instala los RPM extraídos junto con los paquetes del repositorio de `negativo17`:
-
-```bash
 mapfile -t OLD_PKGS < <(
     rpm -qa --qf '%{NAME}\n' \
         | awk '$0 == "akmods" || ($0 ~ /nvidia/ && $0 != "nvidia-gpu-firmware")' \
@@ -172,9 +169,10 @@ sudo dnf install -y \
     nvidia-gpu-firmware
 ```
 
-### 3. Importar la clave MOK de Universal Blue
+- **¿Qué hace esto?**: Descarga la imagen de Universal Blue para tu Fedora y kernel, extrae los paquetes del driver NVIDIA firmado y los instala junto con las herramientas necesarias.
+- **Vas por buen camino si ves**: `podman pull` completa la descarga, `dnf` instala los paquetes sin conflictos y al final muestra el mensaje de instalación completada (`Complete!` o `¡Listo!`).
 
-Si el certificado no existe todavía, descárgalo e instálalo en la misma ruta que usa `install.sh`. Después impórtalo con `mokutil` y anota la contraseña temporal que te pida:
+### Paso 3: Importar la clave MOK de Universal Blue
 
 ```bash
 if [[ ! -f /etc/pki/akmods/certs/akmods-ublue.der ]]; then
@@ -186,39 +184,37 @@ fi
 sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der
 ```
 
-Si la clave ya estaba registrada (puedes comprobarlo con `mokutil --list-enrolled | grep -i ublue`), no hace falta repetir la importación.
+- **¿Qué hace esto?**: Descarga el certificado público de Universal Blue si todavía no existe en `/etc/pki/akmods/certs/akmods-ublue.der` y lo inscribe para que el driver firmado pueda cargar con Secure Boot activo.
+- **Vas por buen camino si ves**: `mokutil` te pedirá crear una contraseña temporal y confirmarla; anótala, porque la usarás en la pantalla azul de **MOK Manager** al reiniciar. Si la clave ya estaba registrada (`mokutil --list-enrolled | grep -i ublue`), puedes saltarte este paso.
 
-### 4. Aplicar los parámetros del kernel y sysctl para EAC v2
+### Paso 4: Aplicar los parámetros del kernel y sysctl para EAC v2
 
-`install.sh` no modifica parámetros del kernel ni `sysctl`. Si `./check-eac.sh` marca `[FALTA]` en `lockdown`, `kexec` o `bpf`, aplica los argumentos correspondientes con `grubby` (puedes usar el comando exacto que imprime `check-eac.sh`):
+`install.sh` no modifica estos parámetros; solo son necesarios si `./check-eac.sh` marca `[FALTA]` en `lockdown`, `kexec` o `bpf`.
 
 ```bash
 sudo grubby --update-kernel=ALL --args="lockdown=integrity sysctl.kernel.kexec_load_disabled=1"
-```
 
-Si también falta `bpf` en el LSM, añádelo conservando los LSM actuales:
-
-```bash
 LSM_ACTUAL="$(cat /sys/kernel/security/lsm 2>/dev/null || echo 'lockdown,capability,landlock,yama,selinux')"
 sudo grubby --update-kernel=ALL --args="lsm=${LSM_ACTUAL},bpf"
 ```
 
-### 5. Reiniciar y verificar
+- **¿Qué hace esto?**: Añade al arranque del kernel las opciones de seguridad `lockdown`, `kexec` deshabilitado y `bpf` que necesita EAC v2.
+- **Vas por buen camino si ves**: Los comandos de `grubby` terminan sin errores; los cambios se aplicarán cuando reinicies el equipo.
 
-Reinicia el equipo:
+### Paso 5: Reiniciar y verificar
+
+Cuando el equipo se reinicie, en la pantalla azul de **MOK Manager** elige `Enroll MOK` → `Continue` → `Yes` → introduce la contraseña temporal → `Reboot`. Cuando vuelvas a iniciar sesión, entra en la carpeta del repositorio y ejecuta la verificación:
 
 ```bash
 reboot
-```
 
-Cuando aparezca la pantalla azul de **MOK Manager**, elige `Enroll MOK` → `Continue` → `Yes` → introduce la contraseña temporal → `Reboot`.
-
-Tras el reinicio, entra en la carpeta del repositorio y ejecuta la verificación:
-
-```bash
+# Cuando vuelvas a iniciar sesión después de MOK Manager:
 cd ~/fedora-nvidia-ublue-eac
 ./check-eac.sh
 ```
+
+- **¿Qué hace esto?**: Reinicia el equipo para activar el driver firmado y después ejecuta la comprobación final de los requisitos de EAC v2 desde la carpeta del repositorio.
+- **Vas por buen camino si ves**: Completas el registro en **MOK Manager** sin errores y `./check-eac.sh` muestra todas las comprobaciones con `[OK]`, ningún `[FALTA]` y el resultado final `Todos los requisitos comprobados están OK (7/7).`.
 
 <details>
 <summary><strong>Detalles técnicos y solución de problemas</strong></summary>
