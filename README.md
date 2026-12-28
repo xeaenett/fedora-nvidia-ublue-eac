@@ -1,0 +1,114 @@
+# fedora-nvidia-ublue-eac
+
+Instalación automatizada en **Fedora Workstation** de los drivers NVIDIA precompilados y firmados por **Universal Blue** (`ublue kernel`), junto con un diagnóstico de los requisitos conocidos de **Easy Anti-Cheat Linux v2 (EAC v2)**.
+
+> **Advertencia de seguridad:** revisa siempre los scripts antes de ejecutarlos con `sudo`. Este proyecto descarga una imagen de contenedor desde GHCR, un archivo `.repo` de `negativo17.org`, RPM precompilados y, si hace falta, el certificado público de Universal Blue. No ejecutes versiones modificadas sin revisar antes los cambios.
+>
+> **Probado en Fedora Workstation 45** (kernel `7.3.11-300.fc45.x86_64`) con una **NVIDIA GeForce RTX 5050** y el driver `620.85.02`.
+
+## ¿Por qué este proyecto?
+
+En Fedora estándar, RPM Fusion compila el módulo NVIDIA en tu equipo con `akmods` y lo firma con una clave MOK local. Ese módulo no está firmado por Universal Blue y puede no cumplir lo que espera EAC v2 cuando Secure Boot está activo.
+
+Este proyecto hace lo siguiente:
+
+- Usa la imagen `ghcr.io/ublue-os/akmods-nvidia-open:main-<fedora>-<kernel>` de Universal Blue, que contiene un `kmod-nvidia` ya compilado y firmado por `ublue kernel`.
+- Instala ese módulo junto con el driver de usuario y los addons de Universal Blue, usando el repositorio de `negativo17` para `nvidia-driver-selinux` y `nvidia-gpu-firmware`.
+- Inscribe la clave MOK de Universal Blue si todavía no está registrada, para que el módulo cargue con Secure Boot activado.
+- Comprueba con `check-eac.sh` el firmante del módulo y los requisitos de hardening que necesita EAC v2.
+
+No está pensado para Fedora Silverblue, Kinoite ni derivadas inmutables de Universal Blue (Bluefin, Aurora, Bazzite, etc.): esas imágenes ya incluyen su propio esquema de drivers NVIDIA.
+
+## Requisitos previos en la BIOS/UEFI
+
+Antes de ejecutar la instalación, entra en la BIOS/UEFI y asegúrate de tener:
+
+- **Secure Boot activado** y el arranque en modo UEFI (desactiva CSM/Legacy si aparece).
+- **TPM 2.0 activado**: Intel PTT, AMD fTPM o un TPM discreto.
+- **IOMMU activado**: Intel VT-d en plataformas Intel; AMD-Vi / IOMMU en plataformas AMD.
+
+Guarda los cambios y arranca Fedora. Puedes comprobar el estado desde Linux con:
+
+```bash
+mokutil --sb-state
+ls -l /dev/tpm*
+ls /sys/kernel/iommu_groups | wc -l
+```
+
+## Instalación rápida
+
+```bash
+git clone https://github.com/TU_USUARIO/fedora-nvidia-ublue-eac.git
+cd fedora-nvidia-ublue-eac
+chmod +x install.sh check-eac.sh
+./install.sh
+```
+
+Sustituye `TU_USUARIO` por tu usuario de GitHub.
+
+No ejecutes `install.sh` como root ni con `sudo ./install.sh`: el script lo rechaza. Te pedirá `sudo` solo cuando tenga que instalar dependencias, modificar paquetes o repositorios, o importar la clave MOK.
+
+### Qué hace `install.sh`
+
+1. Detecta dinámicamente `FEDORA_VER` con `rpm -E %fedora` y `KERNEL_VER` con `uname -r`.
+2. Comprueba que `podman`, `curl` y `mokutil` estén instalados; si falta alguno, lo instala con `dnf`.
+3. Comprueba con `podman pull` que exista la imagen exacta `ghcr.io/ublue-os/akmods-nvidia-open:main-${FEDORA_VER}-${KERNEL_VER}`. Si no existe, muestra un error claro y sale **sin eliminar drivers ni tocar repositorios**.
+4. Extrae `/rpms` de la imagen a un directorio temporal seguro `/tmp/ublue-nvidia.XXXXXX` (se borra automáticamente al terminar, también si hay un error).
+5. Elimina los paquetes previos que contengan `nvidia` y el paquete `akmods`, solo si están instalados. **No elimina `nvidia-gpu-firmware`** en este paso.
+6. Descarga `https://negativo17.org/repos/fedora-nvidia.repo` con `curl -fsSL` y lo instala en `/etc/yum.repos.d/fedora-nvidia.repo`.
+7. Instala con `sudo dnf install -y` los RPM de `kmods/kmod-nvidia*.rpm`, `nvidia/*.rpm`, `ublue-os/ublue-os-nvidia-addons-*.rpm`, `nvidia-driver-selinux` y `nvidia-gpu-firmware`.
+8. Comprueba con `mokutil --list-enrolled` si la clave MOK de Universal Blue ya está registrada. Si no lo está, ejecuta `sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der` y te explica cómo completar MOK Manager.
+
+### Clave MOK y primer reinicio
+
+Si la clave MOK de Universal Blue no estaba registrada, `install.sh` te pedirá una **contraseña temporal** para `mokutil`. Anótala.
+
+Después de que termine el script:
+
+1. Reinicia el equipo.
+2. Cuando aparezca la pantalla azul de **MOK Manager**, elige:
+   `Enroll MOK` → `Continue` → `Yes` → introduce la contraseña temporal → `Reboot`.
+3. Si no completas la inscripción, el módulo firmado por Universal Blue no cargará con Secure Boot activo y EAC v2 no pasará la comprobación del módulo.
+
+El asistente `ublue-os-nvidia-addons` ya no incluye el archivo `akmods-ublue.der`; si no existe en `/etc/pki/akmods/certs/`, `install.sh` descarga el certificado público oficial desde el repositorio `ublue-os/akmods` antes de importarlo.
+
+## Verificación con `check-eac.sh`
+
+Tras el reinicio, ejecuta el diagnóstico (no necesita `sudo`):
+
+```bash
+./check-eac.sh
+```
+
+El script muestra cada comprobación con `[OK]` en verde o `[FALTA]` en rojo:
+
+- Firma del módulo NVIDIA: `modinfo -F signer nvidia` debe devolver exactamente `ublue kernel`.
+- Secure Boot activo (`mokutil --sb-state`).
+- TPM 2.0 presente (`/dev/tpm0` o `/dev/tpmrm0`).
+- IOMMU activo (`/sys/kernel/iommu_groups` o `dmesg`).
+- Kernel Lockdown en modo `integrity` o `confidentiality` (`/sys/kernel/security/lockdown`).
+- `kexec` deshabilitado (`kernel.kexec_load_disabled=1`).
+- `bpf` activo en LSM (`/sys/kernel/security/lsm`).
+
+Si falta alguno de los parámetros de kernel (`lockdown`, `kexec` o `bpf`), el script imprime el comando exacto de `grubby` que debes ejecutar, por ejemplo:
+
+```bash
+sudo grubby --update-kernel=ALL --args="lockdown=integrity sysctl.kernel.kexec_load_disabled=1"
+```
+
+El comando solo incluye los argumentos que falten en tu sistema. Después de ejecutarlo, reinicia y vuelve a lanzar `./check-eac.sh`.
+
+`check-eac.sh` devuelve código de salida `0` si todo está OK y `1` si queda algún `[FALTA]`.
+
+## Notas y solución de problemas
+
+- **«Universal Blue todavía no tiene un build para tu kernel exacto»**: la imagen se publica para una versión de kernel concreta. Si acabas de actualizar el kernel, espera a que Universal Blue publique el build para esa versión o arranca con el kernel anterior desde GRUB y vuelve a ejecutar `./install.sh`. El script no modifica el sistema antes de comprobar la imagen.
+- **El módulo no carga tras reiniciar**: comprueba que completaste `Enroll MOK` en MOK Manager y que Secure Boot sigue activo. Verifica con `modinfo -F signer nvidia` y `./check-eac.sh`.
+- **`[FALTA]` en Secure Boot, TPM 2.0 o IOMMU**: normalmente se corrige en la BIOS/UEFI. Activa Secure Boot, TPM 2.0 y VT-d/AMD-Vi según tu placa.
+- **`[FALTA]` en Lockdown, kexec o bpf**: ejecuta el comando de `grubby` que imprime `check-eac.sh`, reinicia y vuelve a comprobar.
+- **Actualizaciones de kernel**: cada nuevo kernel necesita su propia imagen de Universal Blue y, por tanto, volver a ejecutar `./install.sh` después de arrancar con él. Si la imagen aún no existe, el script se detiene sin romper la instalación actual.
+- **Alcance de EAC v2**: EAC v2 y los requisitos que aplica pueden cambiar. `check-eac.sh` verifica los requisitos conocidos, pero no garantiza que un juego concreto funcione.
+
+## Licencia
+
+Distribuido bajo la licencia [MIT](LICENSE).
