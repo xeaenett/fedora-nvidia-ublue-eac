@@ -281,6 +281,37 @@ else
     fi
 fi
 
+# ---------------------------------------------------------------------------
+# Parámetros del kernel necesarios para EAC v2 (lockdown, kexec y bpf en LSM)
+# ---------------------------------------------------------------------------
+
+info "Comprobando los parámetros del kernel necesarios para EAC v2..."
+
+GRUBBY_INFO="$(sudo grubby --info=DEFAULT 2>/dev/null || true)"
+KERNEL_ARGS_MISSING=()
+
+if ! grep -qE '(^|[[:space:]"])lockdown=integrity([[:space:]"]|$)' <<<"$GRUBBY_INFO"; then
+    KERNEL_ARGS_MISSING+=("lockdown=integrity")
+fi
+
+if ! grep -qE '(^|[[:space:]"])sysctl\.kernel\.kexec_load_disabled=1([[:space:]"]|$)' <<<"$GRUBBY_INFO"; then
+    KERNEL_ARGS_MISSING+=("sysctl.kernel.kexec_load_disabled=1")
+fi
+
+LSM_ACTUAL="$(cat /sys/kernel/security/lsm 2>/dev/null || true)"
+if [[ ",${LSM_ACTUAL}," != *",bpf,"* ]]; then
+    LSM_ACTUAL="${LSM_ACTUAL:-lockdown,capability,yama,selinux}"
+    KERNEL_ARGS_MISSING+=("lsm=${LSM_ACTUAL},bpf")
+fi
+
+if (( ${#KERNEL_ARGS_MISSING[@]} > 0 )); then
+    info "Agregando parámetros del kernel para EAC v2: ${KERNEL_ARGS_MISSING[*]}"
+    sudo grubby --update-kernel=ALL --args="${KERNEL_ARGS_MISSING[*]}"
+    ok "Parámetros del kernel para EAC v2 configurados; se aplicarán al reiniciar."
+else
+    ok "Los parámetros del kernel para EAC v2 ya estaban configurados."
+fi
+
 echo
 ok "Instalación de los RPM completada."
 if (( MOK_ALREADY_ENROLLED == 1 )); then

@@ -79,9 +79,9 @@ chmod +x install.sh check-eac.sh
 ```
 
 - **¿Qué hace cada comando?** `git clone` descarga el proyecto; `cd` entra en la carpeta; `chmod +x` da permiso de ejecución a los scripts; `./install.sh` inicia la instalación y pide `sudo` solo cuando hace falta.
-- **Vas por buen camino si ves:** la descarga termina sin errores, el instalador avanza y, si la clave MOK todavía no está registrada, te pide una contraseña temporal y te indica que reinicies.
+- **Vas por buen camino si ves:** la descarga termina sin errores, el instalador avanza, configura los parámetros del kernel para EAC v2 y, si la clave MOK todavía no está registrada, te pide una contraseña temporal y te indica que reinicies.
 
-No ejecutes `install.sh` como root ni con `sudo ./install.sh`: el script lo rechaza. Te pedirá `sudo` solo cuando tenga que instalar dependencias, modificar paquetes o repositorios, o importar la clave MOK.
+No ejecutes `install.sh` como root ni con `sudo ./install.sh`: el script lo rechaza. Te pedirá `sudo` solo cuando tenga que instalar dependencias, modificar paquetes o repositorios, importar la clave MOK o configurar los parámetros del kernel con `grubby`.
 
 ### Clave MOK y primer reinicio
 
@@ -93,6 +93,8 @@ Después de que termine el script:
 2. Cuando aparezca la pantalla azul de **MOK Manager**, elige:
    `Enroll MOK` → `Continue` → `Yes` → introduce la contraseña temporal → `Reboot`.
 3. Si no completas la inscripción, el módulo firmado por Universal Blue no cargará con Secure Boot activo y EAC v2 no pasará la comprobación del módulo.
+
+> Si presionaste por error `Continue boot` en la pantalla azul de **MOK Manager**, puedes volver a solicitar el registro ejecutando `sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der` y reiniciando el equipo.
 
 ## Verificación con `check-eac.sh`
 
@@ -191,7 +193,7 @@ sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der
 
 ### Paso 4: Aplicar los parámetros del kernel y sysctl para EAC v2
 
-`install.sh` no modifica estos parámetros; solo son necesarios si `./check-eac.sh` marca `[FALTA]` en `lockdown`, `kexec` o `bpf`.
+Estos son los mismos parámetros que `install.sh` configura automáticamente durante la instalación rápida. Si realizas la instalación manual, aplícalos con los siguientes comandos; también puedes usarlos si `./check-eac.sh` marca `[FALTA]` en `lockdown`, `kexec` o `bpf`.
 
 ```bash
 sudo grubby --update-kernel=ALL --args="lockdown=integrity sysctl.kernel.kexec_load_disabled=1"
@@ -231,6 +233,7 @@ cd ~/fedora-nvidia-ublue-eac
 6. Descarga `https://negativo17.org/repos/fedora-nvidia.repo` con `curl -fsSL` y lo instala en `/etc/yum.repos.d/fedora-nvidia.repo`.
 7. Instala con `sudo dnf install -y` los RPM de `kmods/kmod-nvidia*.rpm`, `nvidia/*.rpm`, `ublue-os/ublue-os-nvidia-addons-*.rpm`, `nvidia-driver-selinux` y `nvidia-gpu-firmware`.
 8. Comprueba con `mokutil --list-enrolled` si la clave MOK de Universal Blue ya está registrada. Si no lo está, ejecuta `sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der` y te explica cómo completar MOK Manager.
+9. Comprueba con `grubby --info=DEFAULT` y `/sys/kernel/security/lsm` si faltan `lockdown=integrity`, `sysctl.kernel.kexec_load_disabled=1` o `bpf` en `lsm`, y añade los que falten a todos los kernels con `sudo grubby --update-kernel=ALL --args=...` para que se apliquen al reiniciar.
 
 El asistente `ublue-os-nvidia-addons` ya no incluye el archivo `akmods-ublue.der`; si no existe en `/etc/pki/akmods/certs/`, `install.sh` descarga el certificado público oficial desde el repositorio `ublue-os/akmods` antes de importarlo.
 
@@ -256,6 +259,56 @@ Cada nuevo kernel necesita su propia imagen de Universal Blue y, por tanto, volv
 - **Alcance de EAC v2**: EAC v2 y los requisitos que aplica pueden cambiar. `check-eac.sh` verifica los requisitos conocidos, pero no garantiza que un juego concreto funcione.
 
 </details>
+
+## Desinstalación
+
+Si quieres revertir la instalación y dejar el sistema como estaba:
+
+1. Elimina los paquetes de NVIDIA/akmods instalados (se conserva `nvidia-gpu-firmware`):
+
+   ```bash
+   mapfile -t NV_PKGS < <(
+       rpm -qa --qf '%{NAME}\n' \
+           | awk '$0 == "akmods" || ($0 ~ /nvidia/ && $0 != "nvidia-gpu-firmware")' \
+           | sort -u
+   )
+   if (( ${#NV_PKGS[@]} > 0 )); then
+       sudo dnf remove -y --no-autoremove "${NV_PKGS[@]}"
+   fi
+   ```
+
+2. Elimina el repositorio de `negativo17`:
+
+   ```bash
+   sudo rm -f /etc/yum.repos.d/fedora-nvidia.repo
+   ```
+
+3. Revierte los parámetros del kernel que añadió `install.sh` para EAC v2:
+
+   ```bash
+   sudo grubby --update-kernel=ALL --remove-args="lockdown=integrity sysctl.kernel.kexec_load_disabled=1"
+
+   LSM_ACTUAL="$(cat /sys/kernel/security/lsm 2>/dev/null || true)"
+   LSM_ACTUAL="${LSM_ACTUAL//,bpf/}"
+   LSM_ACTUAL="${LSM_ACTUAL#bpf,}"
+   LSM_ACTUAL="${LSM_ACTUAL%bpf}"
+   sudo grubby --update-kernel=ALL --remove-args="lsm=${LSM_ACTUAL},bpf"
+   ```
+
+   > Si el argumento `lsm` no coincide exactamente (por ejemplo, si lo modificaste a mano), consulta la línea `args=` con `sudo grubby --info=ALL` y elimina el valor exacto con `sudo grubby --update-kernel=ALL --remove-args="..."`.
+
+4. Si también quieres eliminar el certificado MOK instalado, solicítalo antes de borrar el archivo y completa el proceso en MOK Manager al reiniciar:
+
+   ```bash
+   sudo mokutil --delete /etc/pki/akmods/certs/akmods-ublue.der
+   sudo rm -f /etc/pki/akmods/certs/akmods-ublue.der
+   ```
+
+5. Reinicia el equipo para aplicar los cambios:
+
+   ```bash
+   reboot
+   ```
 
 ## Licencia
 
