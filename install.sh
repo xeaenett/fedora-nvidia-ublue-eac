@@ -300,7 +300,7 @@ fi
 
 LSM_ACTUAL="$(cat /sys/kernel/security/lsm 2>/dev/null || true)"
 if [[ ",${LSM_ACTUAL}," != *",bpf,"* ]]; then
-    LSM_ACTUAL="${LSM_ACTUAL:-lockdown,capability,yama,selinux}"
+    LSM_ACTUAL="${LSM_ACTUAL:-lockdown,capability,landlock,yama,selinux}"
     KERNEL_ARGS_MISSING+=("lsm=${LSM_ACTUAL},bpf")
 fi
 

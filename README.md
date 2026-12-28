@@ -105,7 +105,7 @@ cd ~/fedora-nvidia-ublue-eac
 ./check-eac.sh
 ```
 
-Nota: Si clonaste el repositorio en otra ruta, entra primero a esa carpeta antes de ejecutar ./check-eac.sh. Si prefieres comprobar solo la firma del driver desde cualquier lugar, puedes ejecutar: modinfo -F signer nvidia (debe devolver ublue kernel).
+Nota: Si clonaste el repositorio en otra ruta, entra primero a esa carpeta antes de ejecutar ./check-eac.sh. Si prefieres comprobar solo la firma del driver desde cualquier lugar, puedes ejecutar: `modinfo -F signer nvidia` (debe devolver `ublue kernel`).
 
 - **¿Qué hace cada comando?** `./check-eac.sh` revisa la firma del módulo NVIDIA y los requisitos conocidos de EAC v2 (Secure Boot, TPM, IOMMU, lockdown, kexec y bpf).
 - **Vas por buen camino si ves:** todas las comprobaciones con `[OK]` en verde, ningún `[FALTA]` en rojo y un código de salida `0`.
@@ -199,7 +199,9 @@ Estos son los mismos parámetros que `install.sh` configura automáticamente dur
 sudo grubby --update-kernel=ALL --args="lockdown=integrity sysctl.kernel.kexec_load_disabled=1"
 
 LSM_ACTUAL="$(cat /sys/kernel/security/lsm 2>/dev/null || echo 'lockdown,capability,landlock,yama,selinux')"
-sudo grubby --update-kernel=ALL --args="lsm=${LSM_ACTUAL},bpf"
+if [[ ",${LSM_ACTUAL}," != *",bpf,"* ]]; then
+    sudo grubby --update-kernel=ALL --args="lsm=${LSM_ACTUAL},bpf"
+fi
 ```
 
 - **¿Qué hace esto?**: Añade al arranque del kernel las opciones de seguridad `lockdown`, `kexec` deshabilitado y `bpf` que necesita EAC v2.
