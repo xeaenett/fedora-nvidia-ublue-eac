@@ -96,11 +96,14 @@ Después de que termine el script:
 
 ## Verificación con `check-eac.sh`
 
-Tras el reinicio, ejecuta el diagnóstico (no necesita `sudo`):
+Tras el reinicio, asegúrate de estar dentro de la carpeta del repositorio y ejecuta el diagnóstico (no necesita `sudo`):
 
 ```bash
+cd ~/fedora-nvidia-ublue-eac
 ./check-eac.sh
 ```
+
+Nota: Si clonaste el repositorio en otra ruta, entra primero a esa carpeta antes de ejecutar ./check-eac.sh. Si prefieres comprobar solo la firma del driver desde cualquier lugar, puedes ejecutar: modinfo -F signer nvidia (debe devolver ublue kernel).
 
 - **¿Qué hace cada comando?** `./check-eac.sh` revisa la firma del módulo NVIDIA y los requisitos conocidos de EAC v2 (Secure Boot, TPM, IOMMU, lockdown, kexec y bpf).
 - **Vas por buen camino si ves:** todas las comprobaciones con `[OK]` en verde, ningún `[FALTA]` en rojo y un código de salida `0`.
