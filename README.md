@@ -122,6 +122,104 @@ Si falta alguno de los parámetros de kernel (`lockdown`, `kexec` o `bpf`), el s
 
 `check-eac.sh` devuelve código de salida `0` si todo está OK y `1` si queda algún `[FALTA]`.
 
+## Instalación manual (si `install.sh` falla)
+
+Si `./install.sh` falla por algún conflicto de paquetes o si prefieres realizar la instalación paso a paso, puedes seguir estos comandos, equivalentes a lo que hace el instalador automático.
+
+### 1. Habilitar los repositorios necesarios
+
+`install.sh` no usa `dnf copr` ni RPM Fusion: descarga el repositorio de `negativo17` y lo instala en `/etc/yum.repos.d/fedora-nvidia.repo`.
+
+```bash
+curl -fsSL https://negativo17.org/repos/fedora-nvidia.repo -o /tmp/fedora-nvidia.repo
+sudo install -o root -g root -m 0644 /tmp/fedora-nvidia.repo /etc/yum.repos.d/fedora-nvidia.repo
+```
+
+### 2. Instalar los drivers firmados y herramientas
+
+Primero instala las herramientas necesarias, descarga la imagen de Universal Blue correspondiente a tu versión exacta de Fedora y kernel, y extrae sus RPM:
+
+```bash
+sudo dnf install -y podman curl mokutil
+
+FEDORA_VER="$(rpm -E %fedora)"
+KERNEL_VER="$(uname -r)"
+IMAGE="ghcr.io/ublue-os/akmods-nvidia-open:main-${FEDORA_VER}-${KERNEL_VER}"
+
+podman pull "$IMAGE"
+TMP_DIR="$(mktemp -d /tmp/ublue-nvidia.XXXXXX)"
+CONTAINER_ID="$(podman create "$IMAGE")"
+podman cp "${CONTAINER_ID}:/rpms/." "${TMP_DIR}/"
+```
+
+Elimina los paquetes previos de NVIDIA o `akmods` (conservando `nvidia-gpu-firmware`) e instala los RPM extraídos junto con los paquetes del repositorio de `negativo17`:
+
+```bash
+mapfile -t OLD_PKGS < <(
+    rpm -qa --qf '%{NAME}\n' \
+        | awk '$0 == "akmods" || ($0 ~ /nvidia/ && $0 != "nvidia-gpu-firmware")' \
+        | sort -u
+)
+if (( ${#OLD_PKGS[@]} > 0 )); then
+    sudo dnf remove -y --no-autoremove "${OLD_PKGS[@]}"
+fi
+
+sudo dnf install -y \
+    "${TMP_DIR}"/kmods/kmod-nvidia*.rpm \
+    "${TMP_DIR}"/nvidia/*.rpm \
+    "${TMP_DIR}"/ublue-os/ublue-os-nvidia-addons-*.rpm \
+    nvidia-driver-selinux \
+    nvidia-gpu-firmware
+```
+
+### 3. Importar la clave MOK de Universal Blue
+
+Si el certificado no existe todavía, descárgalo e instálalo en la misma ruta que usa `install.sh`. Después impórtalo con `mokutil` y anota la contraseña temporal que te pida:
+
+```bash
+if [[ ! -f /etc/pki/akmods/certs/akmods-ublue.der ]]; then
+    curl -fsSL https://raw.githubusercontent.com/ublue-os/akmods/main/certs/public_key.der -o /tmp/akmods-ublue.der
+    sudo install -d -o root -g root -m 0755 /etc/pki/akmods/certs
+    sudo install -o root -g root -m 0644 /tmp/akmods-ublue.der /etc/pki/akmods/certs/akmods-ublue.der
+fi
+
+sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der
+```
+
+Si la clave ya estaba registrada (puedes comprobarlo con `mokutil --list-enrolled | grep -i ublue`), no hace falta repetir la importación.
+
+### 4. Aplicar los parámetros del kernel y sysctl para EAC v2
+
+`install.sh` no modifica parámetros del kernel ni `sysctl`. Si `./check-eac.sh` marca `[FALTA]` en `lockdown`, `kexec` o `bpf`, aplica los argumentos correspondientes con `grubby` (puedes usar el comando exacto que imprime `check-eac.sh`):
+
+```bash
+sudo grubby --update-kernel=ALL --args="lockdown=integrity sysctl.kernel.kexec_load_disabled=1"
+```
+
+Si también falta `bpf` en el LSM, añádelo conservando los LSM actuales:
+
+```bash
+LSM_ACTUAL="$(cat /sys/kernel/security/lsm 2>/dev/null || echo 'lockdown,capability,landlock,yama,selinux')"
+sudo grubby --update-kernel=ALL --args="lsm=${LSM_ACTUAL},bpf"
+```
+
+### 5. Reiniciar y verificar
+
+Reinicia el equipo:
+
+```bash
+reboot
+```
+
+Cuando aparezca la pantalla azul de **MOK Manager**, elige `Enroll MOK` → `Continue` → `Yes` → introduce la contraseña temporal → `Reboot`.
+
+Tras el reinicio, entra en la carpeta del repositorio y ejecuta la verificación:
+
+```bash
+cd ~/fedora-nvidia-ublue-eac
+./check-eac.sh
+```
+
 <details>
 <summary><strong>Detalles técnicos y solución de problemas</strong></summary>
 
