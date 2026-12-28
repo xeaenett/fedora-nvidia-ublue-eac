@@ -136,7 +136,7 @@ sudo install -o root -g root -m 0644 /tmp/fedora-nvidia.repo /etc/yum.repos.d/fe
 ```
 
 - **¿Qué hace esto?**: Descarga la configuración del repositorio de `negativo17` y la instala en el sistema para que `dnf` pueda encontrar los paquetes del driver.
-- **Vas por buen camino si ves**: La terminal termina sin errores y el archivo queda guardado en `/etc/yum.repos.d/fedora-nvidia.repo`.
+- **Vas por buen camino si ves**: Estos dos comandos no muestran ningún mensaje si todo sale bien: solo te pedirán la contraseña de `sudo` y devolverán el cursor limpio a la terminal. El silencio en la terminal aquí significa éxito.
 
 ### Paso 2: Instalar los drivers firmados y las herramientas
 
@@ -170,7 +170,9 @@ sudo dnf install -y \
 ```
 
 - **¿Qué hace esto?**: Descarga la imagen de Universal Blue para tu Fedora y kernel, extrae los paquetes del driver NVIDIA firmado y los instala junto con las herramientas necesarias.
-- **Vas por buen camino si ves**: `podman pull` completa la descarga, `dnf` instala los paquetes sin conflictos y al final muestra el mensaje de instalación completada (`Complete!` o `¡Listo!`).
+- **Vas por buen camino si ves**: `podman pull` muestra la descarga de capas desde `ghcr.io/ublue-os/akmods-nvidia-open...`; después, `dnf install` instala paquetes como `kmod-nvidia-...`, `nvidia-driver-...` y `ublue-os-nvidia-addons`, y termina con `¡Completado!` (o `Complete!`).
+
+> **Si `podman pull` muestra `manifest unknown`:** Universal Blue todavía no ha compilado el módulo para esa versión tan reciente del kernel de Fedora. Espera unas horas a que publique la imagen o arranca con el kernel anterior desde GRUB y vuelve a intentarlo.
 
 ### Paso 3: Importar la clave MOK de Universal Blue
 
@@ -185,7 +187,7 @@ sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der
 ```
 
 - **¿Qué hace esto?**: Descarga el certificado público de Universal Blue si todavía no existe en `/etc/pki/akmods/certs/akmods-ublue.der` y lo inscribe para que el driver firmado pueda cargar con Secure Boot activo.
-- **Vas por buen camino si ves**: `mokutil` te pedirá crear una contraseña temporal y confirmarla; anótala, porque la usarás en la pantalla azul de **MOK Manager** al reiniciar. Si la clave ya estaba registrada (`mokutil --list-enrolled | grep -i ublue`), puedes saltarte este paso.
+- **Vas por buen camino si ves**: Si es la primera vez, `mokutil` te pedirá `input password:` y `input password again:`; escribe y confirma una contraseña temporal y anótala, porque la usarás en la pantalla azul de **MOK Manager** al reiniciar. Si la clave ya estaba registrada, verás un mensaje como `SKIP: /etc/pki/akmods/certs/public_key.der is already enrolled`, lo cual también es correcto y significa que no necesitas hacer nada en MOK Manager durante el reinicio.
 
 ### Paso 4: Aplicar los parámetros del kernel y sysctl para EAC v2
 
@@ -199,7 +201,7 @@ sudo grubby --update-kernel=ALL --args="lsm=${LSM_ACTUAL},bpf"
 ```
 
 - **¿Qué hace esto?**: Añade al arranque del kernel las opciones de seguridad `lockdown`, `kexec` deshabilitado y `bpf` que necesita EAC v2.
-- **Vas por buen camino si ves**: Los comandos de `grubby` terminan sin errores; los cambios se aplicarán cuando reinicies el equipo.
+- **Vas por buen camino si ves**: Los comandos de `grubby` terminan sin mensajes de error; tras reiniciar, el parámetro `sysctl` aplicado mostrará `kernel.kexec_load_disabled = 1`.
 
 ### Paso 5: Reiniciar y verificar
 
@@ -214,7 +216,7 @@ cd ~/fedora-nvidia-ublue-eac
 ```
 
 - **¿Qué hace esto?**: Reinicia el equipo para activar el driver firmado y después ejecuta la comprobación final de los requisitos de EAC v2 desde la carpeta del repositorio.
-- **Vas por buen camino si ves**: Completas el registro en **MOK Manager** sin errores y `./check-eac.sh` muestra todas las comprobaciones con `[OK]`, ningún `[FALTA]` y el resultado final `Todos los requisitos comprobados están OK (7/7).`.
+- **Vas por buen camino si ves**: Completas el flujo de la pantalla azul de **MOK Manager** (`Enroll MOK` → `Continue` → `Yes` → contraseña temporal → `Reboot`) sin errores y `./check-eac.sh` muestra todas las comprobaciones con `[OK]`, ningún `[FALTA]` y el resultado final `Todos los requisitos comprobados están OK (7/7).`.
 
 <details>
 <summary><strong>Detalles técnicos y solución de problemas</strong></summary>
