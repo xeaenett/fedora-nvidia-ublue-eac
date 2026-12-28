@@ -1,6 +1,18 @@
 # fedora-nvidia-ublue-eac
 
-Instalación automatizada en **Fedora Workstation** de los drivers NVIDIA precompilados y firmados por **Universal Blue** (`ublue kernel`), junto con un diagnóstico de los requisitos conocidos de **Easy Anti-Cheat Linux v2 (EAC v2)**.
+Guía e instalación automatizada para jugadores en **Fedora tradicional** (Workstation, KDE, etc.) que quieren instalar los drivers NVIDIA oficiales pre-firmados por **Universal Blue** (`ublue kernel`) para cumplir con el requisito de firma de módulos de **Easy Anti-Cheat Linux v2 (EAC v2)** (como en *Fortnite*) con **Secure Boot activo**, sin necesidad de cambiar a Bazzite ni a una distribución inmutable.
+
+Incluye un diagnóstico de los requisitos conocidos de **EAC v2** para comprobar que todo está correctamente configurado.
+
+## Compatibilidad de GPUs
+
+Probado en una **NVIDIA RTX 5050** con **Fedora 45**, pero funciona en todas las GPUs compatibles con el driver `nvidia-open`:
+
+| GPU | Soporte con `nvidia-open` |
+| --- | --- |
+| **GTX 1650 / 1660 (Turing)** | Compatible |
+| **RTX 2000, RTX 3000, RTX 4000 y RTX 5000** (escritorio y portátil) | Compatible |
+| **GTX 1000 (Pascal) o anteriores** | No compatible (no soportan `nvidia-open`) |
 
 > **Advertencia de seguridad:** revisa siempre los scripts antes de ejecutarlos con `sudo`. Este proyecto descarga una imagen de contenedor desde GHCR, un archivo `.repo` de `negativo17.org`, RPM precompilados y, si hace falta, el certificado público de Universal Blue. No ejecutes versiones modificadas sin revisar antes los cambios.
 >
