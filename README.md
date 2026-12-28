@@ -52,6 +52,23 @@ ls /sys/kernel/iommu_groups | wc -l
 - **¿Qué hace cada comando?** `mokutil --sb-state` indica si Secure Boot está activo; `ls -l /dev/tpm*` muestra si el TPM está presente; `ls /sys/kernel/iommu_groups | wc -l` cuenta los grupos IOMMU activos.
 - **Vas por buen camino si ves:** Secure Boot habilitado, algún dispositivo `/dev/tpm0` o `/dev/tpmrm0`, y un número mayor que `0` en la última línea.
 
+Ejemplo de una salida correcta:
+
+```text
+SecureBoot enabled
+crw-rw----. 1 tss root 10, 224 dic 28 09:43 /dev/tpm0
+crw-rw----. 1 tss tss 252, 65536 dic 28 09:43 /dev/tpmrm0
+17
+```
+
+> La fecha y el número de grupos IOMMU (como `17` en el ejemplo) pueden variar según cada equipo; lo importante es que el número sea mayor que `0`.
+
+### Posibles errores (si algo falta activar en BIOS/UEFI)
+
+- **`SecureBoot disabled` o `EFI variables are not supported`:** debes activar Secure Boot y el arranque en modo UEFI en la BIOS.
+- **`No existe el fichero o el directorio` (o `No such file or directory`) en `/dev/tpm*`:** debes activar TPM 2.0 (Intel PTT / AMD fTPM) en la BIOS.
+- **El último comando devuelve `0`:** debes activar la virtualización IOMMU (Intel VT-d / AMD-Vi) en la BIOS.
+
 ## Instalación rápida
 
 ```bash
